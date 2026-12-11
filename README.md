@@ -74,12 +74,6 @@ pip install -e ".[dev]"
 pytest
 ```
 
-## Limitations
-
-- Exploits hidden in images or fonts are only caught by rough heuristics.
-- The sandbox fakes Adobe's JavaScript API, so some scripts may behave differently than in Acrobat.
-- Phishing links to hacked but normal-looking websites are hard to spot without checking them live.
-
 ## License
 
 MIT. Inspired by Didier Stevens' [pdfid and pdf-parser](https://blog.didierstevens.com/programs/pdf-tools/).
