@@ -61,10 +61,12 @@ def analyze(doc: PdfDocument, ctx: AnalysisContext) -> list[Finding]:
         targets.append(("JavaScript", text.encode("utf-8", "surrogatepass")))
 
     hits: dict[str, tuple[object, list[str]]] = {}
+    skipped: list[str] = []
     for where, data in targets:
         try:
             matches = rules.match(data=data, timeout=MATCH_TIMEOUT)
-        except yara.TimeoutError:
+        except yara.Error:  # includes TimeoutError; keep scanning the other targets
+            skipped.append(where)
             continue
         for match in matches:
             _, places = hits.setdefault(match.rule, (match, []))
@@ -72,6 +74,10 @@ def analyze(doc: PdfDocument, ctx: AnalysisContext) -> list[Finding]:
                 places.append(where)
 
     findings = []
+    if skipped:
+        findings.append(Finding("YARA_SCAN_INCOMPLETE", Severity.INFO,
+                                f"YARA could not finish scanning {len(skipped)} target(s) (timeout or error)",
+                                evidence=", ".join(dict.fromkeys(skipped[:10]))))
     for name, (match, places) in hits.items():
         meta = match.meta
         severity = SEVERITIES.get(str(meta.get("severity", "medium")).lower(), Severity.MEDIUM)

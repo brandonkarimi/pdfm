@@ -52,13 +52,20 @@ def scan(
     except (OSError, FileTooLarge) as exc:
         typer.echo(f"error: cannot scan {file}: {exc}", err=True)
         raise typer.Exit(EXIT_ERROR)
+    except Exception as exc:  # an uncaught crash would exit 1, which reads as "suspicious"
+        typer.echo(f"error: scan of {file} failed: {type(exc).__name__}: {exc}", err=True)
+        raise typer.Exit(EXIT_ERROR)
 
     if as_json:
         typer.echo(json_out.render(result))
     else:
         terminal.render(result, max_objects=max_objects)
     if html is not None:
-        html.write_text(html_out.render(result), encoding="utf-8")
+        try:
+            html.write_text(html_out.render(result), encoding="utf-8")
+        except OSError as exc:
+            typer.echo(f"error: cannot write {html}: {exc}", err=True)
+            raise typer.Exit(EXIT_ERROR)
         typer.echo(f"HTML report written to {html}", err=True)
     raise typer.Exit(scoring.EXIT_CODES[result.verdict])
 
@@ -74,7 +81,11 @@ def dump(
     if not file.is_file():
         typer.echo(f"error: {file} is not a file", err=True)
         raise typer.Exit(EXIT_ERROR)
-    doc = load(file)
+    try:
+        doc = load(file)
+    except (OSError, FileTooLarge) as exc:
+        typer.echo(f"error: cannot read {file}: {exc}", err=True)
+        raise typer.Exit(EXIT_ERROR)
     try:
         ref = f"{obj} {gen} R"
         heads = [h for r, h in doc.iter_heads() if r == ref]

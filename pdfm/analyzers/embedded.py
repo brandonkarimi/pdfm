@@ -118,10 +118,14 @@ def analyze(doc: PdfDocument, ctx: AnalysisContext) -> list[Finding]:
                                     object_ref=stream.ref))
 
         if ctx.options.extract_dir is not None:
-            ctx.options.extract_dir.mkdir(parents=True, exist_ok=True)
             target = ctx.options.extract_dir / f"{info.sha256}.bin"
-            target.write_bytes(data)
-            info.extracted_to = str(target)
+            try:
+                ctx.options.extract_dir.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(data)
+                info.extracted_to = str(target)
+            except OSError as exc:  # e.g. antivirus quarantine or a read-only folder
+                findings.append(Finding("EXTRACT_FAILED", Severity.INFO, f"Could not save {label}",
+                                        object_ref=stream.ref, evidence=f"{type(exc).__name__}: {exc}"[:300]))
 
         if ident.kind == "PDF document":
             findings += _scan_nested(data, label, info, stream.ref, ctx)
@@ -140,7 +144,7 @@ def _name_findings(name: str | None, ident: Identified, ref: str) -> list[Findin
     if len(parts) == 3 and len(parts[1]) <= 4 and parts[-1] in DANGEROUS_EXTENSIONS:
         findings.append(Finding("DOUBLE_EXTENSION", Severity.HIGH,
                                 f"Embedded file name {name!r} hides its real extension", object_ref=ref))
-    if re.search(r"[\\/]|\.\.|[‮‏]", name):
+    if re.search(r"[\\/]|\.\.|[‎‏‪-‮⁦-⁩]", name):
         findings.append(Finding("EMBEDDED_NAME_TRICK", Severity.MEDIUM,
                                 f"Embedded file name {name!r} contains path or direction-override characters",
                                 object_ref=ref))

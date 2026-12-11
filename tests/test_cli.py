@@ -31,3 +31,19 @@ def test_forge_writes_fixtures(tmp_path):
     result = runner.invoke(app, ["forge", str(tmp_path)])
     assert result.exit_code == 0
     assert (tmp_path / "clean.pdf").exists()
+
+
+def test_unwritable_html_report_uses_error_exit_code(fixtures, tmp_path):
+    result = runner.invoke(app, ["scan", str(fixtures["clean.pdf"]), "--html", str(tmp_path / "missing" / "r.html")])
+    assert result.exit_code == EXIT_ERROR
+
+
+def test_scan_crash_uses_error_exit_code(fixtures, monkeypatch):
+    from pdfm import scanner
+
+    def boom(*args, **kwargs):
+        raise RuntimeError("parser blew up")
+
+    monkeypatch.setattr(scanner, "scan", boom)
+    result = runner.invoke(app, ["scan", str(fixtures["clean.pdf"])])
+    assert result.exit_code == EXIT_ERROR

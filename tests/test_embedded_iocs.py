@@ -117,3 +117,20 @@ def test_url_built_at_runtime_by_javascript(fixtures):
     result = scan(fixtures["js_launchurl.pdf"])
     assert "http://pdfm-test.invalid/landing" in iocs(result, "url")
     assert "JS_NETWORK" in ids(result)
+
+
+def test_failed_extraction_keeps_detections(fixtures, tmp_path):
+    blocker = tmp_path / "not_a_dir"
+    blocker.write_text("x")  # extract_dir is a file, so saving fails
+    result = scan(fixtures["embedded_exe.pdf"], ScanOptions(extract_dir=blocker))
+    ids = {f.id for f in result.findings}
+    assert "EMBEDDED_EXECUTABLE" in ids and "EXTRACT_FAILED" in ids
+    assert "ANALYZER_ERROR" not in ids
+
+
+@pytest.mark.parametrize("char", ["‮", "‭", "⁦", "‏"])
+def test_bidi_controls_in_names_are_flagged(char):
+    from pdfm.analyzers.embedded import _name_findings, identify
+
+    found = _name_findings(f"invoice{char}fdp.exe", identify(b"hello"), "1 0 R")
+    assert "EMBEDDED_NAME_TRICK" in {f.id for f in found}

@@ -201,3 +201,13 @@ def test_split_script_behaviour_seen_in_sandbox(fixtures):
 def test_sandbox_can_be_disabled(fixtures):
     result = scan(fixtures["js_openaction.pdf"], ScanOptions(sandbox=False))
     assert result.scripts[0].sandbox == "disabled"
+
+
+@needs_sandbox
+def test_call_flood_after_exploit_does_not_hide_it():
+    # A script that floods the recorder after its exploit call must still have the call on record.
+    code = GET_ICON + "('N.x'); for (var i = 0; i < 300000; i++) { util.noop(i); }"
+    (run,) = sandbox.run_scripts([code], {})
+    assert run.status == "ok"
+    assert any(c.startswith(GET_ICON) for c in run.calls)
+    assert len(run.calls) <= sandbox.MAX_RECORDED

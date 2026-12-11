@@ -25,9 +25,13 @@ SCRIPT_TIMEOUT = 3.0  # seconds per script
 MEMORY_LIMIT = 256 * 1024 * 1024
 MAX_EVAL_CAPTURE = 1024 * 1024
 MAX_PAYLOAD_CAPTURE = 64 * 1024
+# Per-context caps on recorded items. Without them a script can loop a stub call millions of times
+# after its exploit call; the record then grows too large to read back and every call is lost.
+MAX_RECORDED = 5000
 
 PRELUDE = r"""
 var __calls = [], __evals = [], __payloads = [];
+function __rec(list, item) { if (list.length < %(max_recorded)d) list.push(item); }
 function __str(a) {
   try {
     var s;
@@ -52,11 +56,11 @@ function __stub(path, overrides) {
       return __stub(path + '.' + p);
     },
     apply: function (t, self, args) {
-      __calls.push([path, Array.prototype.map.call(args, __str)]);
+      __rec(__calls, [path, Array.prototype.map.call(args, __str)]);
       return __stub(path + '()');
     },
     construct: function (t, args) {
-      __calls.push(['new ' + path, Array.prototype.map.call(args, __str)]);
+      __rec(__calls, ['new ' + path, Array.prototype.map.call(args, __str)]);
       return __stub(path);
     },
     set: function () { return true; },
@@ -77,13 +81,13 @@ var util = __stub('util'), Collab = __stub('Collab'), media = __stub('media'), s
 var __realEval = eval;
 eval = function (s) {
   var code = String(s);
-  __evals.push(code.length > %(max_eval)d ? code.slice(0, %(max_eval)d) : code);
+  __rec(__evals, code.length > %(max_eval)d ? code.slice(0, %(max_eval)d) : code);
   return __realEval(code);
 };
 var __realUnescape = unescape;
 unescape = function (s) {
   var r = __realUnescape(s);
-  if (r.length >= 128) __payloads.push(r.slice(0, %(max_payload)d));
+  if (r.length >= 128) __rec(__payloads, r.slice(0, %(max_payload)d));
   return r;
 };
 // Any global the emulation lacks (Acrobat built-ins like AFNumber_Keystroke, document methods like
@@ -97,7 +101,7 @@ Object.setPrototypeOf(globalThis, new Proxy(__base, {
     return __stub(p);
   }
 }));
-""" % {"max_eval": MAX_EVAL_CAPTURE, "max_payload": MAX_PAYLOAD_CAPTURE // 2}
+""" % {"max_eval": MAX_EVAL_CAPTURE, "max_payload": MAX_PAYLOAD_CAPTURE // 2, "max_recorded": MAX_RECORDED}
 
 
 @dataclass
